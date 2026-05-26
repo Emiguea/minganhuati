@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}白名单管理 - 敏感话题识别系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4>白名单管理</h4>
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addWhitelistModal">添加白名单</button>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <table id="whitelistTable" class="table table-hover table-sm" style="width:100%">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>模式</th>
+                    <th>匹配类型</th>
+                    <th>原因</th>
+                    <th>状态</th>
+                    <th>创建时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="addWhitelistModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="whitelistModalTitle">添加白名单</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editWhitelistId">
+                <div class="mb-3">
+                    <label class="form-label">匹配模式</label>
+                    <input type="text" class="form-control" id="whitelistPattern" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">匹配类型</label>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="patternType" id="typeExact" value="exact" checked>
+                        <label class="form-check-label">精确匹配</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="patternType" id="typeContains" value="contains">
+                        <label class="form-check-label">包含匹配</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="patternType" id="typeRegex" value="regex">
+                        <label class="form-check-label">正则匹配</label>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">原因说明</label>
+                    <input type="text" class="form-control" id="whitelistReason" placeholder="添加白名单的原因...">
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="whitelistActive" checked>
+                    <label class="form-check-label">启用</label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="saveWhitelistBtn">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function() {
+    var typeMap = {exact: '精确匹配', contains: '包含匹配', regex: '正则匹配'};
+    var table = $('#whitelistTable').DataTable({
+        processing: true, serverSide: true,
+        ajax: '/api/admin/whitelist',
+        order: [[0, 'desc']], pageLength: 20,
+        language: {
+            processing: "加载中...", search: "搜索:", lengthMenu: "每页 _MENU_ 条",
+            info: "显示第 _START_ 至 _END_ 条，共 _TOTAL_ 条", infoEmpty: "暂无记录",
+            paginate: { previous: "上一页", next: "下一页" }, zeroRecords: "暂无数据",
+        },
+        columns: [
+            { data: 'id' },
+            { data: 'pattern' },
+            { data: 'pattern_type', render: function(d) { return typeMap[d] || d; }},
+            { data: 'reason' },
+            { data: 'is_active', render: function(d) {
+                return d ? '<span class="badge bg-success">启用</span>' : '<span class="badge bg-secondary">禁用</span>';
+            }},
+            { data: 'created_at' },
+            { data: 'id', render: function(d, t, row) {
+                return '<button class="btn btn-sm btn-info edit-btn" data-id="'+d+'" data-pattern="'+row.pattern+'" data-type="'+row.pattern_type+'" data-reason="'+(row.reason||'')+'" data-active="'+row.is_active+'">编辑</button> ' +
+                       '<button class="btn btn-sm btn-danger delete-btn" data-id="'+d+'">删除</button>';
+            }, orderable: false },
+        ]
+    });
+
+    $('#saveWhitelistBtn').click(function() {
+        var id = $('#editWhitelistId').val();
+        var data = {
+            pattern: $('#whitelistPattern').val().trim(),
+            pattern_type: $('input[name="patternType"]:checked').val(),
+            reason: $('#whitelistReason').val().trim(),
+            is_active: $('#whitelistActive').is(':checked')
+        };
+        if (!data.pattern) { alert('模式不能为空'); return; }
+
+        var url = id ? '/api/admin/whitelist/' + id : '/api/admin/whitelist';
+        var method = id ? 'PUT' : 'POST';
+
+        $.ajax({ url: url, method: method, contentType: 'application/json', data: JSON.stringify(data),
+            success: function() {
+                $('#addWhitelistModal').modal('hide');
+                table.ajax.reload();
+                resetForm();
+            },
+            error: function(xhr) { alert(xhr.responseJSON ? xhr.responseJSON.error : '操作失败'); }
+        });
+    });
+
+    $(document).on('click', '.edit-btn', function() {
+        var btn = $(this);
+        $('#editWhitelistId').val(btn.data('id'));
+        $('#whitelistPattern').val(btn.data('pattern'));
+        $('input[name="patternType"][value="'+btn.data('type')+'"]').prop('checked', true);
+        $('#whitelistReason').val(btn.data('reason'));
+        $('#whitelistActive').prop('checked', btn.data('active'));
+        $('#whitelistModalTitle').text('编辑白名单');
+        $('#addWhitelistModal').modal('show');
+    });
+
+    $(document).on('click', '.delete-btn', function() {
+        if (!confirm('确认删除？')) return;
+        $.ajax({ url: '/api/admin/whitelist/' + $(this).data('id'), method: 'DELETE',
+            success: function() { table.ajax.reload(); },
+            error: function() { alert('删除失败'); }
+        });
+    });
+
+    $('#addWhitelistModal').on('hidden.bs.modal', function() { resetForm(); });
+
+    function resetForm() {
+        $('#editWhitelistId').val('');
+        $('#whitelistPattern').val('');
+        $('#typeExact').prop('checked', true);
+        $('#whitelistReason').val('');
+        $('#whitelistActive').prop('checked', true);
+        $('#whitelistModalTitle').text('添加白名单');
+    }
+});
+</script>
+{% endblock %}

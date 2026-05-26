@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}词库管理 - 敏感话题识别系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4>敏感词库管理</h4>
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addKeywordModal">添加关键词</button>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <table id="keywordsTable" class="table table-hover table-sm" style="width:100%">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>关键词</th>
+                    <th>分类</th>
+                    <th>权重</th>
+                    <th>状态</th>
+                    <th>创建时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="addKeywordModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="keywordModalTitle">添加关键词</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editKeywordId">
+                <div class="mb-3">
+                    <label class="form-label">关键词</label>
+                    <input type="text" class="form-control" id="keywordWord" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">分类</label>
+                    <select class="form-select" id="keywordCategory">
+                        <option value="general">通用</option>
+                        <option value="politics">政治</option>
+                        <option value="violence">暴力</option>
+                        <option value="porn">色情</option>
+                        <option value="fraud">诈骗</option>
+                        <option value="privacy">隐私</option>
+                        <option value="religion">宗教</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">权重 (1-10)</label>
+                    <input type="range" class="form-range" id="keywordWeight" min="1" max="10" step="0.5" value="5">
+                    <span id="weightDisplay">5.0</span>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="keywordActive" checked>
+                    <label class="form-check-label">启用</label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="saveKeywordBtn">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function() {
+    var table = $('#keywordsTable').DataTable({
+        processing: true, serverSide: true,
+        ajax: '/api/admin/keywords',
+        order: [[0, 'desc']], pageLength: 20,
+        language: {
+            processing: "加载中...", search: "搜索:", lengthMenu: "每页 _MENU_ 条",
+            info: "显示第 _START_ 至 _END_ 条，共 _TOTAL_ 条", infoEmpty: "暂无记录",
+            paginate: { previous: "上一页", next: "下一页" }, zeroRecords: "暂无数据",
+        },
+        columns: [
+            { data: 'id' },
+            { data: 'word' },
+            { data: 'category' },
+            { data: 'weight' },
+            { data: 'is_active', render: function(d) {
+                return d ? '<span class="badge bg-success">启用</span>' : '<span class="badge bg-secondary">禁用</span>';
+            }},
+            { data: 'created_at' },
+            { data: 'id', render: function(d, t, row) {
+                return '<button class="btn btn-sm btn-info edit-btn" data-id="'+d+'" data-word="'+row.word+'" data-category="'+row.category+'" data-weight="'+row.weight+'" data-active="'+row.is_active+'">编辑</button> ' +
+                       '<button class="btn btn-sm btn-danger delete-btn" data-id="'+d+'">删除</button>';
+            }, orderable: false },
+        ]
+    });
+
+    $('#keywordWeight').on('input', function() {
+        $('#weightDisplay').text(parseFloat(this.value).toFixed(1));
+    });
+
+    $('#saveKeywordBtn').click(function() {
+        var id = $('#editKeywordId').val();
+        var data = {
+            word: $('#keywordWord').val().trim(),
+            category: $('#keywordCategory').val(),
+            weight: parseFloat($('#keywordWeight').val()),
+            is_active: $('#keywordActive').is(':checked')
+        };
+        if (!data.word) { alert('关键词不能为空'); return; }
+
+        var url = id ? '/api/admin/keywords/' + id : '/api/admin/keywords';
+        var method = id ? 'PUT' : 'POST';
+
+        $.ajax({ url: url, method: method, contentType: 'application/json', data: JSON.stringify(data),
+            success: function() {
+                $('#addKeywordModal').modal('hide');
+                table.ajax.reload();
+                resetForm();
+            },
+            error: function(xhr) { alert(xhr.responseJSON ? xhr.responseJSON.error : '操作失败'); }
+        });
+    });
+
+    $(document).on('click', '.edit-btn', function() {
+        var btn = $(this);
+        $('#editKeywordId').val(btn.data('id'));
+        $('#keywordWord').val(btn.data('word'));
+        $('#keywordCategory').val(btn.data('category'));
+        $('#keywordWeight').val(btn.data('weight'));
+        $('#weightDisplay').text(parseFloat(btn.data('weight')).toFixed(1));
+        $('#keywordActive').prop('checked', btn.data('active'));
+        $('#keywordModalTitle').text('编辑关键词');
+        $('#addKeywordModal').modal('show');
+    });
+
+    $(document).on('click', '.delete-btn', function() {
+        if (!confirm('确认删除该关键词？')) return;
+        $.ajax({ url: '/api/admin/keywords/' + $(this).data('id'), method: 'DELETE',
+            success: function() { table.ajax.reload(); },
+            error: function() { alert('删除失败'); }
+        });
+    });
+
+    $('#addKeywordModal').on('hidden.bs.modal', function() { resetForm(); });
+
+    function resetForm() {
+        $('#editKeywordId').val('');
+        $('#keywordWord').val('');
+        $('#keywordCategory').val('general');
+        $('#keywordWeight').val(5);
+        $('#weightDisplay').text('5.0');
+        $('#keywordActive').prop('checked', true);
+        $('#keywordModalTitle').text('添加关键词');
+    }
+});
+</script>
+{% endblock %}

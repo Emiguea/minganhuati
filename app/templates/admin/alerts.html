@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}预警中心 - 敏感话题识别系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4>预警中心</h4>
+    <button class="btn btn-outline-success btn-sm" id="markAllReadBtn">全部标记已读</button>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <table id="alertsTable" class="table table-hover table-sm" style="width:100%">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>提交ID</th>
+                    <th>风险评分</th>
+                    <th>风险等级</th>
+                    <th>预警信息</th>
+                    <th>状态</th>
+                    <th>创建时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function() {
+    var levelMap = {low:'success', medium:'warning', high:'danger', critical:'dark'};
+    var levelLabel = {low:'低', medium:'中', high:'高', critical:'极高'};
+
+    var table = $('#alertsTable').DataTable({
+        processing: true, serverSide: true,
+        ajax: '/api/admin/alerts',
+        order: [[5, 'asc'], [6, 'desc']], pageLength: 20,
+        language: {
+            processing: "加载中...", search: "搜索:", lengthMenu: "每页 _MENU_ 条",
+            info: "显示第 _START_ 至 _END_ 条，共 _TOTAL_ 条", infoEmpty: "暂无记录",
+            paginate: { previous: "上一页", next: "下一页" }, zeroRecords: "暂无预警",
+        },
+        columns: [
+            { data: 'id' },
+            { data: 'submission_id', render: function(d) {
+                return '<a href="/admin/review/' + d + '">#' + d + '</a>';
+            }},
+            { data: 'risk_score', render: function(d) { return d !== null ? d : '-'; }},
+            { data: 'risk_level', render: function(d) {
+                return d ? '<span class="badge bg-' + levelMap[d] + '">' + levelLabel[d] + '</span>' : '-';
+            }},
+            { data: 'message' },
+            { data: 'is_read', render: function(d) {
+                return d ? '<span class="badge bg-secondary">已读</span>' : '<span class="badge bg-danger">未读</span>';
+            }},
+            { data: 'created_at' },
+            { data: 'id', render: function(d, t, row) {
+                if (row.is_read) return '<span class="text-muted">-</span>';
+                return '<button class="btn btn-sm btn-success mark-read-btn" data-id="'+d+'">标记已读</button>';
+            }, orderable: false },
+        ],
+        rowCallback: function(row, data) {
+            if (!data.is_read) $(row).addClass('table-warning');
+        }
+    });
+
+    $(document).on('click', '.mark-read-btn', function() {
+        var id = $(this).data('id');
+        $.ajax({ url: '/api/admin/alerts/' + id + '/read', method: 'POST',
+            success: function() { table.ajax.reload(); },
+            error: function() { alert('操作失败'); }
+        });
+    });
+
+    $('#markAllReadBtn').click(function() {
+        if (!confirm('确认将所有预警标记为已读？')) return;
+        $.getJSON('/api/admin/alerts?start=0&length=200&draw=1', function(data) {
+            var unread = data.data.filter(function(a) { return !a.is_read; });
+            var promises = unread.map(function(a) {
+                return $.ajax({ url: '/api/admin/alerts/' + a.id + '/read', method: 'POST' });
+            });
+            $.when.apply($, promises).then(function() { table.ajax.reload(); });
+        });
+    });
+});
+</script>
+{% endblock %}

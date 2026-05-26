@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}首页 - 敏感话题识别系统{% endblock %}
+
+{% block content %}
+{% if not model_ready %}
+<div class="alert alert-warning d-flex align-items-center mb-4">
+    <strong>系统提示：</strong>&nbsp;分类模型尚未加载，识别功能暂不可用。请运行 <code>python ml/train.py</code> 训练模型后重启服务。
+</div>
+{% endif %}
+
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="card text-center bg-primary text-white">
+            <div class="card-body">
+                <h5 class="card-title">今日提交</h5>
+                <h2>{{ total_today }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-center bg-danger text-white">
+            <div class="card-body">
+                <h5 class="card-title">今日敏感</h5>
+                <h2>{{ sensitive_today }}</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-center bg-warning text-dark">
+            <div class="card-body">
+                <h5 class="card-title">待审核</h5>
+                <h2>{{ pending_review }}</h2>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-5">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">提交文本进行识别</h5>
+            </div>
+            <div class="card-body">
+                <form action="{{ url_for('main.submit') }}" method="POST">
+                    <div class="mb-3">
+                        <label for="content" class="form-label">文本内容</label>
+                        <textarea class="form-control" id="content" name="content" rows="5" required placeholder="请输入需要识别的文本内容..."></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label for="source_type" class="form-label">来源类型</label>
+                        <select class="form-select" id="source_type" name="source_type">
+                            <option value="news">新闻</option>
+                            <option value="social">社交媒体</option>
+                            <option value="forum">论坛</option>
+                            <option value="blog">博客</option>
+                            <option value="other">其他</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">提交识别</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-7">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">历史识别记录</h5>
+                <a href="{{ url_for('main.batch') }}" class="btn btn-sm btn-outline-primary">批量检测</a>
+            </div>
+            <div class="card-body">
+                <table id="submissionsTable" class="table table-hover table-sm" style="width:100%">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>内容摘要</th>
+                            <th>来源</th>
+                            <th>结果</th>
+                            <th>置信度</th>
+                            <th>风险评分</th>
+                            <th>等级</th>
+                            <th>时间</th>
+                        </tr>
+                    </thead>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function() {
+    $('#submissionsTable').DataTable({
+        processing: true,
+        serverSide: true,
+        ajax: '/api/submissions',
+        order: [[0, 'desc']],
+        pageLength: 15,
+        language: {
+            processing: "加载中...",
+            search: "搜索:",
+            lengthMenu: "每页 _MENU_ 条",
+            info: "显示第 _START_ 至 _END_ 条，共 _TOTAL_ 条",
+            infoEmpty: "暂无记录",
+            infoFiltered: "(从 _MAX_ 条中筛选)",
+            paginate: { first: "首页", previous: "上一页", next: "下一页", last: "末页" },
+            zeroRecords: "没有找到匹配的记录",
+        },
+        columns: [
+            { data: 'id' },
+            { data: 'content', render: function(data, type, row) {
+                return '<a href="/result/' + row.id + '">' + data + '</a>';
+            }},
+            { data: 'source_type' },
+            { data: 'prediction', render: function(data) {
+                if (data === 'sensitive') return '<span class="badge bg-danger">敏感</span>';
+                if (data === 'normal') return '<span class="badge bg-success">正常</span>';
+                return '<span class="badge bg-secondary">未知</span>';
+            }},
+            { data: 'confidence', render: function(data) { return data + '%'; }},
+            { data: 'risk_score', render: function(data) { return data !== null ? data : '-'; }},
+            { data: 'risk_level', render: function(data) {
+                var map = {low:'success', medium:'warning', high:'danger', critical:'dark'};
+                var label = {low:'低', medium:'中', high:'高', critical:'极高'};
+                if (!data) return '-';
+                return '<span class="badge bg-' + map[data] + '">' + label[data] + '</span>';
+            }},
+            { data: 'created_at' },
+        ]
+    });
+});
+</script>
+{% endblock %}

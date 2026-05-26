@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}管理后台 - 敏感话题识别系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4>管理员后台</h4>
+    <div>
+        <span class="badge bg-secondary fs-6">总提交: {{ total_submissions }}</span>
+        <span class="badge bg-success fs-6 ms-2">已审核: {{ reviewed_count }}</span>
+        <span class="badge bg-danger fs-6 ms-2">优先审核: {{ priority_count }}</span>
+    </div>
+</div>
+
+<div class="row mb-3">
+    <div class="col">
+        <a href="{{ url_for('admin.keywords') }}" class="btn btn-outline-primary btn-sm">词库管理</a>
+        <a href="{{ url_for('admin.whitelist') }}" class="btn btn-outline-success btn-sm">白名单管理</a>
+        <a href="{{ url_for('admin.alerts') }}" class="btn btn-outline-danger btn-sm">预警中心</a>
+        <a href="{{ url_for('admin.config') }}" class="btn btn-outline-secondary btn-sm">系统配置</a>
+    </div>
+</div>
+
+<ul class="nav nav-tabs mb-3" role="tablist">
+    <li class="nav-item">
+        <a class="nav-link active" data-bs-toggle="tab" href="#priorityTab">优先审核</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" data-bs-toggle="tab" href="#allPendingTab">全部待审核</a>
+    </li>
+</ul>
+
+<div class="tab-content">
+    <div class="tab-pane fade show active" id="priorityTab">
+        <div class="card">
+            <div class="card-body">
+                <table id="priorityTable" class="table table-hover table-sm" style="width:100%">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>内容摘要</th>
+                            <th>来源</th>
+                            <th>预测</th>
+                            <th>置信度</th>
+                            <th>风险评分</th>
+                            <th>等级</th>
+                            <th>优先</th>
+                            <th>时间</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="tab-pane fade" id="allPendingTab">
+        <div class="card">
+            <div class="card-body">
+                <table id="pendingTable" class="table table-hover table-sm" style="width:100%">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>内容摘要</th>
+                            <th>来源</th>
+                            <th>预测</th>
+                            <th>置信度</th>
+                            <th>风险评分</th>
+                            <th>等级</th>
+                            <th>优先</th>
+                            <th>时间</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function() {
+    var dtLang = {
+        processing: "加载中...", search: "搜索:", lengthMenu: "每页 _MENU_ 条",
+        info: "显示第 _START_ 至 _END_ 条，共 _TOTAL_ 条", infoEmpty: "暂无记录",
+        infoFiltered: "(从 _MAX_ 条中筛选)",
+        paginate: { first: "首页", previous: "上一页", next: "下一页", last: "末页" },
+        zeroRecords: "没有找到匹配的记录",
+    };
+
+    var columns = [
+        { data: 'id' },
+        { data: 'content' },
+        { data: 'source_type' },
+        { data: 'prediction', render: function(d) {
+            return d === 'sensitive' ? '<span class="badge bg-danger">敏感</span>' : '<span class="badge bg-success">正常</span>';
+        }},
+        { data: 'confidence', render: function(d) { return d + '%'; }},
+        { data: 'risk_score', render: function(d) { return d !== null ? d : '-'; }},
+        { data: 'risk_level', render: function(d) {
+            var m = {low:'success', medium:'warning', high:'danger', critical:'dark'};
+            var l = {low:'低', medium:'中', high:'高', critical:'极高'};
+            return d ? '<span class="badge bg-' + m[d] + '">' + l[d] + '</span>' : '-';
+        }},
+        { data: 'is_priority', render: function(d) {
+            return d ? '<span class="badge bg-danger">优先</span>' : '';
+        }},
+        { data: 'created_at' },
+        { data: 'id', render: function(d) {
+            return '<a href="/admin/review/' + d + '" class="btn btn-sm btn-warning">审核</a>';
+        }, orderable: false },
+    ];
+
+    $('#priorityTable').DataTable({
+        processing: true, serverSide: true,
+        ajax: { url: '/api/admin/pending', data: function(d) { d.priority_only = true; } },
+        order: [[5, 'desc']], pageLength: 15, language: dtLang, columns: columns
+    });
+
+    $('#pendingTable').DataTable({
+        processing: true, serverSide: true,
+        ajax: '/api/admin/pending',
+        order: [[5, 'desc']], pageLength: 20, language: dtLang, columns: columns
+    });
+});
+</script>
+{% endblock %}

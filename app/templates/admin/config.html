@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}系统配置 - 敏感话题识别系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4>检测系统配置</h4>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card mb-4">
+            <div class="card-header"><h5 class="mb-0">预警阈值配置</h5></div>
+            <div class="card-body">
+                <div class="mb-4">
+                    <label class="form-label">预警触发阈值</label>
+                    <input type="range" class="form-range" id="alertThreshold" min="0" max="100" step="5" value="70">
+                    <div class="d-flex justify-content-between">
+                        <small class="text-muted">风险评分达到此值时触发预警</small>
+                        <span class="badge bg-warning" id="alertThresholdVal">70</span>
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label class="form-label">优先审核阈值</label>
+                    <input type="range" class="form-range" id="priorityThreshold" min="0" max="100" step="5" value="80">
+                    <div class="d-flex justify-content-between">
+                        <small class="text-muted">风险评分达到此值时进入优先审核队列</small>
+                        <span class="badge bg-danger" id="priorityThresholdVal">80</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card mb-4">
+            <div class="card-header"><h5 class="mb-0">评分权重配置</h5></div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <label class="form-label">关键词命中权重</label>
+                    <input type="range" class="form-range" id="weightKeyword" min="0" max="1" step="0.05" value="0.35">
+                    <span class="badge bg-info" id="weightKeywordVal">0.35</span>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">ML模型权重</label>
+                    <input type="range" class="form-range" id="weightMl" min="0" max="1" step="0.05" value="0.40">
+                    <span class="badge bg-info" id="weightMlVal">0.40</span>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">上下文分析权重</label>
+                    <input type="range" class="form-range" id="weightContext" min="0" max="1" step="0.05" value="0.25">
+                    <span class="badge bg-info" id="weightContextVal">0.25</span>
+                </div>
+                <div class="alert alert-info py-2 mb-0">
+                    权重总和: <strong id="weightSum">1.00</strong>（建议保持为1.0）
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="text-center">
+    <button class="btn btn-primary btn-lg" id="saveConfigBtn">保存配置</button>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function() {
+    $.getJSON('/api/admin/config', function(data) {
+        if (data.alert_threshold) $('#alertThreshold').val(data.alert_threshold.value);
+        if (data.priority_threshold) $('#priorityThreshold').val(data.priority_threshold.value);
+        if (data.weight_keyword) $('#weightKeyword').val(data.weight_keyword.value);
+        if (data.weight_ml) $('#weightMl').val(data.weight_ml.value);
+        if (data.weight_context) $('#weightContext').val(data.weight_context.value);
+        updateDisplays();
+    });
+
+    function updateDisplays() {
+        $('#alertThresholdVal').text($('#alertThreshold').val());
+        $('#priorityThresholdVal').text($('#priorityThreshold').val());
+        $('#weightKeywordVal').text(parseFloat($('#weightKeyword').val()).toFixed(2));
+        $('#weightMlVal').text(parseFloat($('#weightMl').val()).toFixed(2));
+        $('#weightContextVal').text(parseFloat($('#weightContext').val()).toFixed(2));
+        var sum = parseFloat($('#weightKeyword').val()) + parseFloat($('#weightMl').val()) + parseFloat($('#weightContext').val());
+        $('#weightSum').text(sum.toFixed(2));
+        if (Math.abs(sum - 1.0) > 0.01) {
+            $('#weightSum').addClass('text-danger');
+        } else {
+            $('#weightSum').removeClass('text-danger');
+        }
+    }
+
+    $('input[type="range"]').on('input', updateDisplays);
+
+    $('#saveConfigBtn').click(function() {
+        var config = {
+            alert_threshold: $('#alertThreshold').val(),
+            priority_threshold: $('#priorityThreshold').val(),
+            weight_keyword: $('#weightKeyword').val(),
+            weight_ml: $('#weightMl').val(),
+            weight_context: $('#weightContext').val()
+        };
+
+        $.ajax({
+            url: '/api/admin/config',
+            method: 'PUT',
+            contentType: 'application/json',
+            data: JSON.stringify(config),
+            success: function() { alert('配置已保存'); },
+            error: function() { alert('保存失败'); }
+        });
+    });
+});
+</script>
+{% endblock %}

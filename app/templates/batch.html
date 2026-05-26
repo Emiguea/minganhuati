@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}批量检测 - 敏感话题识别系统{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">批量文本检测</h5>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <label for="batchContent" class="form-label">文本内容（每行一条）</label>
+                    <textarea class="form-control" id="batchContent" rows="12" placeholder="请输入需要检测的文本，每行一条..."></textarea>
+                </div>
+                <div class="mb-3">
+                    <label for="batchSourceType" class="form-label">来源类型</label>
+                    <select class="form-select" id="batchSourceType">
+                        <option value="news">新闻</option>
+                        <option value="social">社交媒体</option>
+                        <option value="forum">论坛</option>
+                        <option value="blog">博客</option>
+                        <option value="other">其他</option>
+                    </select>
+                </div>
+                <button id="batchSubmitBtn" class="btn btn-primary w-100">提交批量检测</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">检测进度</h5>
+            </div>
+            <div class="card-body">
+                <div id="progressArea" style="display:none;">
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between mb-1">
+                            <span>处理进度</span>
+                            <span id="progressText">0/0</span>
+                        </div>
+                        <div class="progress" style="height: 25px;">
+                            <div class="progress-bar progress-bar-striped progress-bar-animated" id="progressBar" style="width: 0%">0%</div>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <span class="badge bg-secondary" id="statusBadge">等待中</span>
+                    </div>
+                </div>
+                <div id="resultArea" style="display:none;">
+                    <div class="alert alert-success">批量检测完成！</div>
+                    <table class="table table-sm table-hover">
+                        <thead>
+                            <tr>
+                                <th>内容</th>
+                                <th>风险评分</th>
+                                <th>等级</th>
+                            </tr>
+                        </thead>
+                        <tbody id="resultBody"></tbody>
+                    </table>
+                </div>
+                <div id="emptyState" class="text-center text-muted py-5">
+                    <p>提交批量文本后，检测进度将在此显示</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function() {
+    var pollInterval;
+
+    $('#batchSubmitBtn').click(function() {
+        var content = $('#batchContent').val().trim();
+        if (!content) {
+            alert('请输入文本内容');
+            return;
+        }
+
+        var texts = content.split('\n').filter(function(t) { return t.trim() !== ''; });
+        if (texts.length === 0) {
+            alert('请输入至少一条文本');
+            return;
+        }
+        if (texts.length > 500) {
+            alert('单次提交不得超过500条');
+            return;
+        }
+
+        var btn = $(this);
+        btn.prop('disabled', true).text('提交中...');
+        $('#emptyState').hide();
+        $('#resultArea').hide();
+        $('#progressArea').show();
+
+        $.ajax({
+            url: '/api/submissions/batch',
+            method: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({
+                texts: texts,
+                source_type: $('#batchSourceType').val()
+            }),
+            success: function(data) {
+                btn.prop('disabled', false).text('提交批量检测');
+                $('#statusBadge').text('处理中').removeClass('bg-secondary').addClass('bg-primary');
+                pollProgress(data.batch_id);
+            },
+            error: function(xhr) {
+                btn.prop('disabled', false).text('提交批量检测');
+                var msg = xhr.responseJSON ? xhr.responseJSON.error : '提交失败';
+                alert(msg);
+            }
+        });
+    });
+
+    function pollProgress(batchId) {
+        pollInterval = setInterval(function() {
+            $.getJSON('/api/batch/' + batchId + '/status', function(data) {
+                var pct = data.total_count > 0 ? Math.round(data.completed_count / data.total_count * 100) : 0;
+                $('#progressBar').css('width', pct + '%').text(pct + '%');
+                $('#progressText').text(data.completed_count + '/' + data.total_count);
+
+                if (data.status === 'completed') {
+                    clearInterval(pollInterval);
+                    $('#statusBadge').text('已完成').removeClass('bg-primary').addClass('bg-success');
+                    $('#progressBar').removeClass('progress-bar-animated');
+                    loadBatchResults(batchId);
+                } else if (data.status === 'failed') {
+                    clearInterval(pollInterval);
+                    $('#statusBadge').text('失败').removeClass('bg-primary').addClass('bg-danger');
+                }
+            });
+        }, 2000);
+    }
+
+    function loadBatchResults(batchId) {
+        $.getJSON('/api/submissions?start=0&length=100&search[value]=&draw=1&order[0][column]=0&order[0][dir]=desc', function(data) {
+            var html = '';
+            var levelMap = {low:'success', medium:'warning', high:'danger', critical:'dark'};
+            var levelLabel = {low:'低', medium:'中', high:'高', critical:'极高'};
+            data.data.forEach(function(item) {
+                var badge = item.risk_level ? '<span class="badge bg-' + levelMap[item.risk_level] + '">' + levelLabel[item.risk_level] + '</span>' : '-';
+                html += '<tr><td><a href="/result/' + item.id + '">' + item.content + '</a></td>';
+                html += '<td>' + (item.risk_score !== null ? item.risk_score : '-') + '</td>';
+                html += '<td>' + badge + '</td></tr>';
+            });
+            $('#resultBody').html(html);
+            $('#resultArea').show();
+        });
+    }
+});
+</script>
+{% endblock %}

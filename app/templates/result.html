@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}识别结果 - 敏感话题识别系统{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">识别结果</h5>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <label class="form-label fw-bold">文本内容</label>
+                    <div class="p-3 bg-light rounded">{{ submission.content }}</div>
+                </div>
+
+                <div class="row mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">来源类型</label>
+                        <p>{{ submission.source_type }}</p>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">提交时间</label>
+                        <p>{{ submission.submit_time.strftime('%Y-%m-%d %H:%M:%S') }}</p>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">审核状态</label>
+                        <p>
+                            {% if submission.status == 'reviewed' %}
+                            <span class="badge bg-success">已审核</span>
+                            {% else %}
+                            <span class="badge bg-warning text-dark">待审核</span>
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">模型预测</label>
+                        <p>
+                            {% if submission.prediction == 'sensitive' %}
+                            <span class="badge bg-danger fs-6">敏感内容</span>
+                            {% elif submission.prediction == 'normal' %}
+                            <span class="badge bg-success fs-6">正常内容</span>
+                            {% else %}
+                            <span class="badge bg-secondary fs-6">模型未就绪，无法识别</span>
+                            {% endif %}
+                        </p>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">置信度</label>
+                        <div class="progress" style="height: 25px;">
+                            <div class="progress-bar {% if submission.prediction == 'sensitive' %}bg-danger{% else %}bg-success{% endif %}"
+                                 style="width: {{ (submission.confidence * 100)|int if submission.confidence else 0 }}%">
+                                {{ "%.1f"|format(submission.confidence * 100) if submission.confidence else '0' }}%
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {% if submission.risk_score is not none %}
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">综合风险评分</label>
+                        <div class="progress" style="height: 25px;">
+                            {% set score_color = 'success' if submission.risk_score <= 25 else ('warning' if submission.risk_score <= 50 else ('danger' if submission.risk_score <= 75 else 'dark')) %}
+                            <div class="progress-bar bg-{{ score_color }}"
+                                 style="width: {{ submission.risk_score|int }}%">
+                                {{ "%.1f"|format(submission.risk_score) }}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">风险等级</label>
+                        <p>
+                            {% if submission.risk_level == 'low' %}
+                            <span class="badge bg-success fs-6">低风险</span>
+                            {% elif submission.risk_level == 'medium' %}
+                            <span class="badge bg-warning fs-6">中风险</span>
+                            {% elif submission.risk_level == 'high' %}
+                            <span class="badge bg-danger fs-6">高风险</span>
+                            {% elif submission.risk_level == 'critical' %}
+                            <span class="badge bg-dark fs-6">极高风险</span>
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if submission.keyword_hits %}
+                <div class="mb-3">
+                    <label class="form-label fw-bold">命中关键词</label>
+                    <div class="d-flex flex-wrap gap-1">
+                        {% for hit in submission.keyword_hits %}
+                        <span class="badge bg-danger">{{ hit.word }} (权重: {{ hit.weight }})</span>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if submission.sensitivity_level is not none %}
+                <div class="mb-3">
+                    <label class="form-label fw-bold">人工标注敏感等级</label>
+                    <p><span class="badge bg-info fs-6">{{ submission.sensitivity_level }} / 5</span></p>
+                </div>
+                {% endif %}
+
+                <div class="d-flex gap-2">
+                    <a href="{{ url_for('main.index') }}" class="btn btn-outline-primary">返回首页</a>
+                    {% if submission.status == 'pending' %}
+                    <a href="{{ url_for('admin.review', id=submission.id) }}" class="btn btn-outline-warning">去审核</a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
